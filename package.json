@@ -1,0 +1,59 @@
+{
+  "name": "tomato-live",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "scripts": {
+    "build": "tsc && npm run build:web",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p web/tsconfig.json",
+    "lint": "eslint src test scripts web",
+    "migrate": "node --env-file-if-exists=.env dist/migrate.js",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "worker": "node --env-file-if-exists=.env dist/worker.js",
+    "admin": "node --env-file-if-exists=.env dist/admin.js",
+    "test": "node --env-file-if-exists=.env --import tsx --test test/*.test.ts",
+    "simulate": "node --env-file-if-exists=.env scripts/simulate.mjs",
+    "format": "prettier --write src test scripts web/*.tsx web/*.ts web/*.css",
+    "demo": "node --env-file-if-exists=.env scripts/demo.mjs",
+    "build:web": "vite build web --base=/store/ --outDir=../dist/web --emptyOutDir"
+  },
+  "dependencies": {
+    "@fastify/jwt": "^10.2.10",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "^10.1.12",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/type-provider-typebox": "^5.2.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@sinclair/typebox": "^0.34.52",
+    "@vis.gl/react-google-maps": "^1.10.2",
+    "fastify": "^5.12.10",
+    "lucide-react": "^1.96.0",
+    "pg": "^8.23.1",
+    "pigeon-maps": "^0.22.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": false,
+    "printWidth": 105,
+    "trailingComma": "none"
+  }
+}

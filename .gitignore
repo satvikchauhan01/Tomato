@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env*
+!.env.example
+*.log
+*.tsbuildinfo
+.vscode/
+.idea/
+.docker-empty/
+.local/
+.DS_Store

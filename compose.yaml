@@ -1,0 +1,54 @@
+name: tomato-live
+x-service: &service
+  image: tomato-live:local
+  build: .
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://tomato:${POSTGRES_PASSWORD:?Run node scripts/init.mjs}@db:5432/tomato
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_DB: tomato
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node scripts/init.mjs}
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tomato -d tomato"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *service
+    restart: "no"
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *service
+    ports: ["127.0.0.1:${PORT:-3000}:3000"]
+    environment:
+      <<: *env
+      HOST: 0.0.0.0
+      JWT_SECRET: ${JWT_SECRET:?Run node scripts/init.mjs}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Run node scripts/init.mjs}
+      ENABLE_STOREFRONT: ${ENABLE_STOREFRONT:-false}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      GOOGLE_MAPS_MAP_ID: ${GOOGLE_MAPS_MAP_ID:-}
+      ENABLE_EVAL: ${ENABLE_EVAL:-false}
+  worker:
+    <<: *service
+    command: ["node", "dist/worker.js"]
+    environment:
+      <<: *env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      DISPATCH_RADIUS_M: ${DISPATCH_RADIUS_M:-5000}
+      SURGE_RADIUS_M: ${SURGE_RADIUS_M:-7500}
+volumes:
+  pgdata: {}
