@@ -1,49 +1,53 @@
 # Tomato Live
 
-A restaurant marks a paid order ready. A background worker offers it to a nearby online rider, holds one carrying slot for 30 seconds and retries when necessary. Customers follow the assigned rider with a live ETA. Operations can inspect the actual offer history and the evidence for a delay.
+Tomato Live dispatches food deliveries and tracks them in real time. The challenge is to handle bursts of orders in a city doing 50,000 deliveries a day without assigning an order twice or overloading a rider.
 
-The system targets one city handling 50,000 orders per day. The local simulator exercises short bursts. Production throughput and long-running availability have not been measured.
+**[Live app](https://tomato-web-production.up.railway.app/) · [Guest walkthrough](https://tomato-web-production.up.railway.app/guest#customer) · [Full app](https://tomato-web-production.up.railway.app/portals) · [Swagger UI](https://tomato-web-production.up.railway.app/docs) · [OpenAPI JSON](https://tomato-web-production.up.railway.app/docs/json) · [Health](https://tomato-web-production.up.railway.app/health)**
 
-**[Open Tomato](http://127.0.0.1:3000/) · [Interactive API](http://127.0.0.1:3000/docs) · [OpenAPI JSON](http://127.0.0.1:3000/docs/json) · [Architecture and data model](ARCHITECTURE.md)**
+[Local setup](#run-locally) · [Environment template](.env.example) · [Architecture and data model](ARCHITECTURE.md) · [Verification](#verification) · [Feature status](#feature-status) · [AI usage log](#ai-usage-log)
+
+When a restaurant marks a paid order READY, the Fastify API writes the status and a dispatch job in one PostgreSQL transaction. A separate TypeScript worker offers it to the nearest eligible rider and reserves a slot for 30 seconds. Excess orders wait for capacity. Customers follow the rider and ETA through server-sent events (SSE) in the React app. Support answers questions from the same order data.
 
 ## Two ways to evaluate Tomato
 
-Open [Tomato](http://127.0.0.1:3000/) after [local setup](#run-locally). Both modes use the Fastify API, PostgreSQL, dispatch worker and live event stream. The nine Bengaluru kitchens, menus, delivery areas and browsing estimates are sample data. The signed payment provider is simulated. Use test addresses and unique test passwords.
+The links below open the public Railway demo. No installation is required. Both modes use the same Fastify API, PostgreSQL database, dispatch worker and live tracking stream. The nine Bengaluru kitchens, menus and delivery areas are sample data. Checkout simulates a signed payment. Use test addresses, unique test passwords and the rider’s **Test pin**.
 
 | Mode | How to start | Who shares the orders |
 | --- | --- | --- |
-| [Guest walkthrough](http://127.0.0.1:3000/guest#customer) | Start immediately, then use the role menu in one tab. | One browser profile, including all its demo kitchens and one rider. |
-| [Full app](http://127.0.0.1:3000/portals) | Create a workspace, then open each role in a separate tab or browser. | Members of the same workspace, subject to role and order ownership. |
+| [Guest walkthrough](https://tomato-web-production.up.railway.app/guest#customer) | No login. Switch roles in one tab to complete a delivery. | One browser profile, including all its demo kitchens and one rider. |
+| [Full app](https://tomato-web-production.up.railway.app/portals) | Create a workspace and open each role in its own tab or browser. | Members of that workspace, subject to role and order ownership. |
 
-For direct endpoint testing, open [API docs](http://127.0.0.1:3000/docs) from the home page or guest footer. Follow [test logins and API contract](#test-logins-and-api-contract) to get standalone evaluator tokens. Evaluation actors share a separate dispatch pool. An API test will not change the guest or workspace dashboards.
+**Testing the API directly?** Use [Swagger UI](https://tomato-web-production.up.railway.app/docs) and the [test logins and API contract](#test-logins-and-api-contract). The API base URL is `https://tomato-web-production.up.railway.app`. Standalone evaluation actors share a separate dispatch pool. Their orders stay off guest and workspace dashboards.
 
 ### Guest walkthrough
 
-Choose **Start guest walkthrough**. Use the account menu beside the theme switch to change roles. A random browser key restores the group on refresh. Keep the same browser profile and hostname throughout a walkthrough.
+Open [Guest](https://tomato-web-production.up.railway.app/guest#customer) directly or choose **Start guest walkthrough** on the home page. Use the account menu beside the theme switch to change roles. A random browser key restores the group on refresh. Keep the same browser profile and hostname throughout a walkthrough.
 
 1. **Customer** — choose a delivery area, search by dish, compare discounts, save favourites and add items from a single kitchen. Confirm the mock checkout. No real money changes hands.
-2. **[Restaurant](http://127.0.0.1:3000/guest#restaurant)** — accept the paid ticket and mark it ready. The normal dispatch worker handles the queue.
-3. **[Rider](http://127.0.0.1:3000/guest#rider)** — go online, accept the offer within 30 seconds and confirm pickup. If an offer expires, the worker excludes that rider for 60 seconds. Reset the map pin if it is outside the search radius.
+2. **[Restaurant](https://tomato-web-production.up.railway.app/guest#restaurant)** — accept the paid ticket and mark it ready. The normal dispatch worker handles the queue.
+3. **[Rider](https://tomato-web-production.up.railway.app/guest#rider)** — go online, accept the offer within 30 seconds and confirm pickup. If an offer expires, the worker excludes that rider for 60 seconds. Reset the map pin if it is outside the search radius.
 4. Choose **Start demo trip** and **Track as customer**. The browser sends simulated GPS readings to the rider API every five seconds for a 30-second trip. The map receives updates via authenticated SSE. Alternatively, tap the map in Rider to send a manual position. Pickup and delivery place the demo pin at the corresponding stop. **Open in Google Maps** opens the current coordinates or directions through the remaining stops.
-5. Return to Rider and mark the order delivered. The account menu under Customer contains **My orders**. **[Admin](http://127.0.0.1:3000/guest#admin)** displays totals, availability, the latest rider signal, offer history and delay diagnostics for this browser's demo group.
+5. Return to Rider and mark the order delivered. The account menu under Customer contains **My orders**. **[Admin](https://tomato-web-production.up.railway.app/guest#admin)** displays totals, availability, the latest rider signal, offer history and delay diagnostics for this browser's demo group.
 
 The tab running the trip should stay open. Switching roles within it keeps updates running. Reloading stops the sender. Go online again to resume sharing. Theme, cart, favourites and delivery notes persist locally. Use synthetic address details only.
 
 ### Full app with four portals
 
-1. [Create a workspace](http://127.0.0.1:3000/portals) with a unique name and a password of 10–128 characters. Save both. You enter [Admin](http://127.0.0.1:3000/admin) immediately. Use the same name and password to return.
+1. [Create a workspace](https://tomato-web-production.up.railway.app/portals) with a unique name and a password of 10–128 characters. Save both. You enter [Admin](https://tomato-web-production.up.railway.app/admin) immediately. Use the same name and password to return.
 2. Under **Portal access**, choose `customer1`, **Create customer link** and **Open customer**. In that new tab, order from **Dum Biryani House** and complete mock checkout. Keep tracking open.
 3. Back in Admin, select the same kitchen and create and open its restaurant link. Accept the paid ticket and mark it ready. A different kitchen cannot see or advance it.
 4. In Admin create and open the `rider1` link. Leave **Test pin** selected and go online. Accept within 30 seconds, confirm pickup and start the demo trip. Watch the customer map and Admin diagnostics in the other tabs. Mark delivered in Rider.
 5. To test competition, open `rider2` and `customer2` as well. Use **Add account** to create more customers or riders. Each rider has two slots. Pending offers reserve slots. Excess orders wait in the queue. Allow an offer to expire to see the worker try another nearby rider.
 
-Each private link works once within five minutes. Replacing a link invalidates the previous unused link. The recipient may choose **Account → Set password** to retire temporary links and sign out their other sessions. The direct [Customer](http://127.0.0.1:3000/customer), [Restaurant](http://127.0.0.1:3000/restaurant) and [Rider](http://127.0.0.1:3000/rider) pages then accept workspace name, username or restaurant, and that member’s password. Until then, use a fresh link after signing out. There are no shared default passwords or password recovery flows.
+Each private link works once within five minutes. Replacing a link invalidates the previous unused link. The recipient may choose **Account → Set password** to retire temporary links and sign out their other sessions. The direct [Customer](https://tomato-web-production.up.railway.app/customer), [Restaurant](https://tomato-web-production.up.railway.app/restaurant) and [Rider](https://tomato-web-production.up.railway.app/rider) pages then accept workspace name, username or restaurant, and that member’s password. Until then, use a fresh link after signing out. There are no shared default passwords or password recovery flows.
 
 Portal sessions last up to 12 hours and survive a refresh in the same tab when session storage is available. Signing in again as a rider retires the previous login and stops location sharing. **Go offline** or sign out to release pending offers. Accepted deliveries remain assigned. Reopen that rider and go online to finish them. Silent riders become ineligible after 60 seconds.
 
 The Rider portal also offers **Device GPS** while offline. Going online requests location permission and shares the device position. It requires a secure browser context and proximity to the sample Bengaluru kitchens for dispatch. Use **Test pin** for remote walkthroughs. Keep the sender tab open. A refresh stops pings until you go online again.
 
 ## Run locally
+
+For a local copy, use [the app](http://127.0.0.1:3000/), [guest mode](http://127.0.0.1:3000/guest#customer), [portals](http://127.0.0.1:3000/portals) and [Swagger UI](http://127.0.0.1:3000/docs) on loopback after starting the stack. The demo and load simulator target the local API.
 
 Use Docker Compose v2 or later and Node.js 24.2+ with npm. Commands below use Windows PowerShell. On macOS or Linux use `npm` in place of `npm.cmd`.
 
@@ -75,11 +79,25 @@ Use `docker compose stop` to pause the stack and `docker compose up -d` to resum
 | `GOOGLE_MAPS_API_KEY` | Browser key for the embedded Google Maps JavaScript API. Leave empty to use the fallback street map. |
 | `GOOGLE_MAPS_MAP_ID` | JavaScript map ID for advanced markers. Defaults to Google's `DEMO_MAP_ID` for testing. |
 | `ENABLE_EVAL` | Registers the public test fixture endpoint only when set to `true`. Enable on the isolated judging instance. Disable on any real service. |
-| `PORT` | Host API port, default 3000. Container port stays 3000. |
+| `HOST` | API bind address. Host development defaults to `127.0.0.1`. Compose sets `0.0.0.0` inside the container. |
+| `PORT` | Host API port, default 3000. Compose maps this to container port 3000. |
 | `DISPATCH_RADIUS_M`, `SURGE_RADIUS_M` | Normal and overflow radii in metres. Local defaults are 5000 and 7500. Equal values disable expansion. |
 | `WORKER_CONCURRENCY` | Independent queue consumers per process, default 4, range 1–16. |
 
-For a hosted setup, run migrations before starting both processes, use a database with `cube` and `earthdistance`, a direct session-capable connection for LISTEN, TLS and a proxy that streams SSE without buffering. Set `HOST=0.0.0.0` for a standalone API in a container. The included Compose stack is local.
+### Railway deployment
+
+The judging instance uses a public web service, a private dispatch worker and a private PostgreSQL database. The deployed build was uploaded manually. Pushing to GitHub does not update it automatically.
+
+To reproduce the deployment, build both services from the root [Dockerfile](Dockerfile). Connect both to the same private `DATABASE_URL` with support for `cube`, `earthdistance` and persistent `LISTEN` sessions. Set a separate start command for each service.
+
+| Service | Start command | Settings |
+| --- | --- | --- |
+| Web | `sh -c 'node dist/migrate.js && exec node dist/server.js'` | `HOST=0.0.0.0`, `PORT=3000`, `ENABLE_STOREFRONT=true`, `ENABLE_EVAL=true`. Supply `JWT_SECRET` and the evaluator’s `WEBHOOK_SECRET` as private variables. |
+| Worker | `sh -c 'node dist/migrate.js && exec node dist/worker.js'` | `WORKER_CONCURRENCY=2`, `DISPATCH_RADIUS_M=5000`, `SURGE_RADIUS_M=7500`. No public port. |
+
+Migrations take a PostgreSQL advisory lock so both services can start together. Route HTTPS to the web service on port 3000 and allow unbuffered SSE. [Health](https://tomato-web-production.up.railway.app/health) checks API and database connectivity. To verify the worker, mark a paid order READY with a nearby rider online and confirm that the rider receives an offer.
+
+The public demo uses OpenStreetMap tiles and offers an **Open in Google Maps** link. Keep evaluation actors and open workspace creation confined to test data. Disable `ENABLE_EVAL` and `ENABLE_STOREFRONT` before repurposing the instance for a private API.
 
 ### Enable Google Maps
 
@@ -91,7 +109,21 @@ The customer, rider and admin views share the same map. With no key, or if the G
 
 ## Test logins and API contract
 
-Test logins are short-lived bearer tokens. In Swagger, execute `POST /api/eval/actors` with the following body.
+### Test logins
+
+| Entry point | How to sign in |
+| --- | --- |
+| [Guest](https://tomato-web-production.up.railway.app/guest#customer) | No credentials. Use the role menu for customer, restaurant, rider and admin. |
+| [Admin](https://tomato-web-production.up.railway.app/admin) | [Create a workspace](https://tomato-web-production.up.railway.app/portals) first. Sign back in with its name and the admin password you chose. |
+| [Customer](https://tomato-web-production.up.railway.app/customer) | In Admin → **Portal access**, issue a link for `customer1` or `customer2`. |
+| [Restaurant](https://tomato-web-production.up.railway.app/restaurant) | Issue a link for the kitchen that received the order, such as **Dum Biryani House** (API username `dum`). |
+| [Rider](https://tomato-web-production.up.railway.app/rider) | Issue a link for `rider1` or `rider2`. Go online with **Test pin**. |
+
+Open each member link within five minutes. It works once. Choose **Account → Set password** to use the direct sign-in page later.
+
+### Standalone API actors
+
+In [Swagger UI](https://tomato-web-production.up.railway.app/docs), execute `POST /api/eval/actors` with the following body.
 
 ```json
 {
@@ -151,6 +183,12 @@ Send `POST /api/support/ask` with `{"order_id":"<order UUID>","question":"Where 
 
 ## Verification
 
+**Hosted smoke test.** The public app opened in a signed-out browser. A separate API walkthrough checked order retries, rejection before payment, a signed payment, restaurant status changes, dispatch, rider acceptance, pickup, location updates, SSE, support and delivery. The ETA reached zero on delivery.
+
+**Local results.** All 19 automated tests passed. In one compressed run, 100 riders with two slots each delivered 300 orders in 4.99 seconds. The first 200 occupied every slot and the remaining 100 waited for capacity. The simulator observed 300 distinct assignments, zero overloads and 30 rejected duplicate accepts. The 95th percentile from submitting READY to observing acceptance was 2.05 seconds. These figures describe a local burst. Sustained throughput at the target of 50,000 orders per day and public deployment capacity remain unmeasured.
+
+Run the checks from the repository root after [local setup](#run-locally).
+
 ```powershell
 npm.cmd run lint
 npm.cmd run typecheck
@@ -167,7 +205,7 @@ The 300-order case holds the first 200 active to verify that 100 wait, then foll
 
 ## Feature status
 
-| Area | Local implementation |
+| Area | Implementation |
 | --- | --- |
 | Portals | Guest switcher and separate authenticated customer, restaurant, rider and admin portals. Private workspaces, invitations, account passwords, fleet controls and optional device location. |
 | Storefront | React and Vite, responsive light and dark themes, cart, customer history, order support, restaurant tickets, rider controls, Google Maps tracking with a keyless fallback and scoped administration |
@@ -177,12 +215,12 @@ The 300-order case holds the first 200 active to verify that 100 wait, then foll
 | M7 | Local intent classification, scoped order tools and operations diagnostics |
 | G1–G2 | Integration races and a default 200-order, 100-rider simulator |
 | Bonus | Two-order route planning, backlog-based radius expansion and per-process request limits |
-| Hosting | Local Compose stack. Public deployment and external evaluation remain pending. |
+| Hosting | [Live Railway demo](https://tomato-web-production.up.railway.app/) with separate web and worker services, PostgreSQL and [API docs](https://tomato-web-production.up.railway.app/docs). Docker Compose for local evaluation. |
 
 ## Limitations and next steps
 
-The browser checkout validates each line against server menu prices. Standalone evaluator actors may submit their own totals. Both flows use a mock payment provider. A commercial service needs a maintained menu database, refund handling, verified account enrollment, recovery and a plan for riders who disappear during accepted deliveries. Workspace creation is open on the local evaluator stack. Delivery areas are predefined. The ETA uses geometry and fixed service assumptions. Traffic and road restrictions require a routing provider. The small English classifier has limited coverage. API replicas would need shared rate counters. A sustained city-scale load test and a data retention policy are still needed.
+The browser checkout validates each line against server menu prices. Standalone evaluator actors may submit their own totals. Both flows use a mock payment provider. A commercial service needs a maintained menu database, refund handling, verified account enrollment, recovery and a plan for riders who disappear during accepted deliveries. Workspace creation is open on the local and hosted evaluation stacks. Delivery areas are predefined. The ETA uses geometry and fixed service assumptions. Traffic and road restrictions require a routing provider. The small English classifier has limited coverage. API replicas would need shared rate counters. A sustained city-scale load test and a data retention policy are still needed.
 
 ## AI usage log
 
-OpenAI Codex assisted with requirements analysis, schema and API design, implementation, tests, local simulation, debugging and documentation. Codex also helped implement the two evaluator modes and test the four-portal delivery flow, access controls and dispatch races. The runtime classifier uses the examples in [support.ts](src/support.ts) and makes no external model calls. Image generation supplied the promotional and food product images. Lucide provides interface icons. DM Sans is self-hosted via Fontsource. Synthetic orders and GPS points come from the storefront and test tools. The payment integration follows the hackathon's mock provider contract.
+OpenAI Codex assisted with requirements analysis, schema and API design, implementation, tests, local simulation, debugging and documentation. Codex also helped implement the two evaluator modes and test the four-portal delivery flow, access controls and dispatch races. It assisted with Railway deployment, public API checks and the submission documentation. The runtime classifier uses the examples in [support.ts](src/support.ts) and makes no external model calls. Image generation supplied the promotional and food product images. Lucide provides interface icons. DM Sans is self-hosted via Fontsource. Synthetic orders and GPS points come from the storefront and test tools. The payment integration follows the hackathon's mock provider contract.

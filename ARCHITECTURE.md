@@ -13,7 +13,7 @@ flowchart LR
     R[Rider] -->|JWT · GPS, offers, accept, route| API
     P[Mock payment provider] -->|Signed raw JSON| API
     A[Admin] -->|JWT · invitations and diagnostics| API
-    API -->|Transactional updates| DB[(PostgreSQL 17)]
+    API -->|Transactional updates| DB[(PostgreSQL)]
     API -->|READY in same transaction| Q[dispatch_jobs]
     Q -->|Due rows| W[Dispatch worker]
     W -->|Lock order and rider, reserve slot| DB
@@ -25,6 +25,12 @@ flowchart LR
       DB
     end
 ```
+
+## Deployment
+
+The [Railway demo](https://tomato-web-production.up.railway.app/) exposes one HTTPS origin. The web service serves the React bundle, Fastify API, Swagger UI and SSE streams. The private worker polls the same PostgreSQL database over the private network. Both services run migrations under a transaction-scoped advisory lock before starting. Local Compose runs one migration container before starting either process. See [service commands and configuration](README.md#railway-deployment).
+
+The [health endpoint](https://tomato-web-production.up.railway.app/health) checks the web service and database. A healthy response alone cannot establish that dispatch is running. A READY order with a nearby eligible rider should produce a pending offer. If it does not, inspect due jobs, worker logs, rider freshness, group membership and reserved capacity.
 
 ## Storefront and isolation
 
@@ -135,6 +141,15 @@ An ETA sums distance to the relevant dropoff, multiplies by 1.25 for road detour
 [Support](src/support.ts) uses a local multinomial Naive Bayes classifier with additive smoothing and equal priors. It selects tracking, delay or unsupported intent. The server reads one authorized order snapshot and calls a fixed set of typed functions. Order identifiers and permissions come from validated arguments and JWT claims. The question cannot redirect the tools to another order.
 
 The delay classifier distinguishes unconfirmed payment, restaurant response, preparation, rider silence, expired offers, waiting for a rider, pending pickup, long transit and closed orders. These are observations and time thresholds. It returns UNCONFIRMED when evidence is insufficient. Admin diagnostics include the offer trail so operations can check what happened.
+
+## Trade-offs
+
+| Decision | Benefit | Cost |
+| --- | --- | --- |
+| Keep jobs and reservations in PostgreSQL | READY and enqueue commit together. Row locks and unique indexes protect assignments across workers. | Dispatch, order writes and location updates share database capacity and availability. |
+| Store only the latest rider position | One row per rider bounds storage and supports indexed distance queries. | Every moving rider updates the spatial index. Historical routes cannot be replayed. |
+| Stream snapshots over SSE | The customer receives fresh state on reconnect. A single listener serves many subscribers per API process. | Intermediate positions may be skipped. Proxies must forward events without buffering. |
+| Estimate routes from coordinates | Dispatch and ETA work without a routing API or map credentials. | Road layout and traffic can change the fastest route and arrival time. |
 
 ## Limits, operations and growth
 
